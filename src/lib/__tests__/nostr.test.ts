@@ -2,6 +2,7 @@ import { describe, it, expect } from 'bun:test';
 import { generateIdentity, nsecOf, npubOf, buildReportEvent, REPORT_KIND } from '../nostr';
 import { signReportEvent } from '../nostr';
 import { verifyEvent } from 'nostr-tools';
+import { parseReportEvent } from '../nostr';
 
 describe('generateIdentity', () => {
   it('returns a 64-char hex public key and a 32-byte secret key', () => {
@@ -71,5 +72,55 @@ describe('signReportEvent', () => {
     expect(signed.id).toMatch(/^[0-9a-f]{64}$/);
     expect(signed.sig).toMatch(/^[0-9a-f]{128}$/);
     expect(verifyEvent(signed)).toBe(true);
+  });
+});
+
+
+describe('parseReportEvent', () => {
+  it('round-trips a signed report event', () => {
+    const id = generateIdentity();
+    const template = buildReportEvent(
+      {
+        councilLad: 'E08000025',
+        category: 'corruption',
+        severity: 'critical',
+        title: 'T',
+        description: 'D',
+        evidence: 'https://x.test',
+      },
+      'r1'
+    );
+    const signed = signReportEvent(template, id.secretKey);
+    const report = parseReportEvent(signed);
+    expect(report).not.toBeNull();
+    expect(report!.id).toBe('r1');
+    expect(report!.councilLad).toBe('E08000025');
+    expect(report!.category).toBe('corruption');
+    expect(report!.severity).toBe('critical');
+    expect(report!.title).toBe('T');
+    expect(report!.evidence).toBe('https://x.test');
+    expect(report!.pubkey).toBe(id.publicKey);
+  });
+
+  it('returns null for a non-report kind', () => {
+    const fake = {
+      kind: 1,
+      tags: [],
+      content: 'hi',
+      created_at: 1,
+      pubkey: 'a'.repeat(64),
+      id: 'b'.repeat(64),
+      sig: 'c'.repeat(128),
+    };
+    expect(parseReportEvent(fake)).toBeNull();
+  });
+
+  it('returns null for unparseable content', () => {
+    const id = generateIdentity();
+    const bad = signReportEvent(
+      { kind: REPORT_KIND, tags: [['d', 'x'], ['t', 'E08000025'], ['t', 'c'], ['t', 's']], content: 'not json', created_at: 1 },
+      id.secretKey
+    );
+    expect(parseReportEvent(bad)).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { generateSecretKey, getPublicKey, nip19, finalizeEvent } from 'nostr-tools';
 import type { EventTemplate, VerifiedEvent } from 'nostr-tools';
+import type { Event } from 'nostr-tools';
 
 export const REPORT_KIND = 30000;
 
@@ -50,4 +51,43 @@ export function buildReportEvent(input: ReportInput, reportId: string): EventTem
 
 export function signReportEvent(template: EventTemplate, secretKey: Uint8Array): VerifiedEvent {
   return finalizeEvent(template, secretKey);
+}
+
+
+export interface Report {
+  id: string;
+  eventId: string;
+  pubkey: string;
+  councilLad: string;
+  category: string;
+  severity: string;
+  title: string;
+  description: string;
+  evidence?: string;
+  createdAt: number;
+}
+
+export function parseReportEvent(event: Event): Report | null {
+  if (event.kind !== REPORT_KIND) return null;
+  const dTag = event.tags.find((t) => t[0] === 'd');
+  const tTags = event.tags.filter((t) => t[0] === 't').map((t) => t[1]);
+  if (!dTag || tTags.length < 3) return null;
+  let parsed: { title?: string; description?: string; evidence?: string };
+  try {
+    parsed = JSON.parse(event.content);
+  } catch {
+    return null;
+  }
+  return {
+    id: dTag[1],
+    eventId: event.id,
+    pubkey: event.pubkey,
+    councilLad: tTags[0],
+    category: tTags[1],
+    severity: tTags[2],
+    title: parsed.title ?? '',
+    description: parsed.description ?? '',
+    evidence: parsed.evidence || undefined,
+    createdAt: event.created_at,
+  };
 }
