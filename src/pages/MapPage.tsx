@@ -1,267 +1,203 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapContainer, TileLayer, CircleMarker, Popup, Tooltip, useMap } from 'react-leaflet';
-import { Map, ZoomIn, ZoomOut, Locate, Info, TrendingUp, Users, PoundSterling, AlertTriangle } from 'lucide-react';
-import { councils, Council, getSeverityColor, getSeverityLabel } from '../data/councils';
-import { sampleReports } from '../data/community';
+import { MapContainer, GeoJSON, Tooltip, useMap } from 'react-leaflet';
+import type { Layer, PathOptions } from 'leaflet';
+import { Locate, Info } from 'lucide-react';
 
-interface MapPageProps {
-  onSelectCouncil: (id: string) => void;
+type Metric = 'critical' | 'taxRise' | 'spending';
+
+const METRIC_LABELS: Record<Metric, string> = {
+  critical: 'Critical issues',
+  taxRise: 'Council tax rise %',
+  spending: 'Spending per capita',
+};
+
+// Metric values are populated by ingestion (council tax, spending) and the
+// reporting backend (critical issues). Until a source is live, hasData is false
+// and the council renders as "no data" rather than a fabricated value.
+interface MetricValue {
+  value: number | null;
+  hasData: boolean;
 }
 
-const MapController = ({ center, zoom }: { center: [number, number]; zoom: number }) => {
+function getMetric(_code: string, _name: string, _metric: Metric): MetricValue {
+  return { value: null, hasData: false };
+}
+
+// Green (low) to red (high) for values that exist; slate for no data.
+function colorFor(mv: MetricValue): string {
+  if (!mv.hasData || mv.value === null) return '#475569';
+  const v = mv.value;
+  if (v >= 8) return '#dc2626';
+  if (v >= 5) return '#ea580c';
+  if (v >= 3) return '#d97706';
+  if (v >= 1) return '#65a30d';
+  return '#16a34a';
+}
+
+const MapController = ({ bounds }: { bounds: [[number, number], [number, number]] | null }) => {
   const map = useMap();
   useEffect(() => {
-    map.setView(center, zoom, { animate: true });
-  }, [center, zoom, map]);
+    if (bounds) map.fitBounds(bounds, { padding: [16, 16] });
+  }, [bounds, map]);
   return null;
 };
 
-const MapPage = ({ onSelectCouncil }: MapPageProps) => {
-  const [selectedCouncil, setSelectedCouncil] = useState<Council | null>(null);
-  const [mapCenter, setMapCenter] = useState<[number, number]>([54.5, -2.5]);
-  const [mapZoom, setMapZoom] = useState(6);
-  const [filter, setFilter] = useState<'all' | 'critical' | 'major'>('all');
-  const [searchTerm, setSearchTerm] = useState('');
+const MapPage = () => {
+  const [metric, setMetric] = useState<Metric>('critical');
+  const [geo, setGeo] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
-  const filteredCouncils = councils.filter(c => {
-    if (searchTerm && !c.name.toLowerCase().includes(searchTerm.toLowerCase())) return false;
-    if (filter === 'critical') return c.issues.critical > 50;
-    if (filter === 'major') return c.issues.total > 300;
-    return true;
-  });
+  useEffect(() => {
+    fetch('/data/lad-boundaries.geojson')
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((data) => setGeo(data))
+      .catch((e) => setError(`Failed to load council boundaries: ${e.message}`));
+  }, []);
 
-  const handleCouncilClick = (council: Council) => {
-    setSelectedCouncil(council);
-    onSelectCouncil(council.id);
-    setMapCenter(council.boundaryCenter);
-    setMapZoom(10);
+  const filtered = useMemo(() => {
+    if (!geo) return null;
+    if (!search.trim()) return geo;
+    const q = search.toLowerCase();
+    return {
+      ...geo,
+      features: geo.features.filter((f) =>
+        String(f.properties?.LAD23NM ?? '').toLowerCase().includes(q)
+      ),
+    };
+  }, [geo, search]);
+
+  const style = (feature?: GeoJSON.Feature): PathOptions => {
+    const code = String(feature?.properties?.LAD23CD ?? '');
+    const name = String(feature?.properties?.LAD23NM ?? '');
+    const mv = getMetric(code, name, metric);
+    return {
+      fillColor: colorFor(mv),
+      fillOpacity: 0.7,
+      color: '#0f172a',
+      weight: 0.6,
+    };
   };
 
-  const getMarkerSize = (council: Council) => {
-    const base = Math.sqrt(council.population / 10000) * 3;
-    return Math.max(8, Math.min(30, base));
+  const onEach = (feature: GeoJSON.Feature, layer: Layer) => {
+    const code = String(feature.properties?.LAD23CD ?? '');
+    const name = String(feature.properties?.LAD23NM ?? '');
+    const mv = getMetric(code, name, metric);
+    (layer as L.Path).on({
+      mouseover: (e) => {
+        const t = e.target as L.Path;
+        t.setStyle({ weight: 2, color: '#e2e8f0', fillOpacity: 0.85 });
+      },
+      mouseout: (e) => {
+        (e.target as L.Path).setStyle(style(feature));
+      },
+    });
+    (layer as L.Path).bindTooltip(
+      `<strong>${name}</strong><br/>${METRIC_LABELS[metric]}: ${
+        mv.hasData && mv.value !== null ? mv.value : 'no data yet'
+      }`,
+      { sticky: true }
+    );
   };
 
   return (
     <div className="h-[calc(100vh-64px)] flex flex-col lg:flex-row">
-      {/* Sidebar */}
       <div className="w-full lg:w-96 glass-card border-r border-slate-700/50 overflow-y-auto p-4 lg:h-full">
-        <div className="mb-4">
-          <h2 className="text-xl font-bold flex items-center gap-2 mb-4">
-            <Map className="w-5 h-5 text-emerald-400" />
-            UK Council Map
-          </h2>
-          
-          {/* Search */}
-          <div className="relative mb-4">
-            <input
-              type="text"
-              placeholder="Search councils..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-500"
-            />
-          </div>
+        <h2 className="text-xl font-bold mb-2">UK Council Map</h2>
+        <p className="text-xs text-slate-400 mb-4">
+          Real council boundaries from ONS, all 361 UK local authorities including the 32
+          London boroughs.
+        </p>
 
-          {/* Filters */}
-          <div className="flex gap-2 mb-4">
-            {(['all', 'critical', 'major'] as const).map((f) => (
+        <div className="mb-4">
+          <label className="block text-xs font-medium text-slate-400 mb-2">Colour by</label>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(METRIC_LABELS) as Metric[]).map((m) => (
               <button
-                key={f}
-                onClick={() => setFilter(f)}
+                key={m}
+                onClick={() => setMetric(m)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                  filter === f
+                  metric === m
                     ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                     : 'bg-slate-800 text-slate-400 border border-slate-700 hover:border-slate-600'
                 }`}
               >
-                {f === 'all' ? 'All' : f === 'critical' ? '🔴 Critical' : '🟠 High Volume'}
+                {METRIC_LABELS[m]}
               </button>
             ))}
           </div>
+        </div>
 
-          {/* Legend */}
-          <div className="glass-card rounded-lg p-3 mb-4">
-            <p className="text-xs text-slate-400 mb-2 font-medium">Severity Scale:</p>
-            <div className="flex items-center gap-2">
-              <div className="flex-1 h-3 rounded-full bg-gradient-to-r from-green-500 via-amber-500 to-red-500" />
-            </div>
-            <div className="flex justify-between text-xs text-slate-500 mt-1">
-              <span>Low Risk</span>
-              <span>Critical</span>
-            </div>
+        <div className="glass-card rounded-lg p-3 mb-4 border border-amber-500/20">
+          <div className="flex items-start gap-2">
+            <Info className="w-4 h-4 text-amber-400 mt-0.5 flex-shrink-0" />
+            <p className="text-xs text-slate-300">
+              Boundaries are real. Metric data is being ingested: council tax rise (England)
+              and the reporting backend for critical issues are the next steps. Councils show
+              "no data" until their source is live.
+            </p>
           </div>
         </div>
 
-        {/* Council List */}
-        <div className="space-y-2">
-          {filteredCouncils.map((council) => (
-            <button
-              key={council.id}
-              onClick={() => handleCouncilClick(council)}
-              className={`w-full text-left p-3 rounded-lg border transition-all ${
-                selectedCouncil?.id === council.id
-                  ? 'bg-emerald-500/10 border-emerald-500/30'
-                  : 'bg-slate-800/50 border-slate-700/50 hover:border-slate-600'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div 
-                    className="w-3 h-3 rounded-full"
-                    style={{ backgroundColor: getSeverityColor(council.issues) }}
-                  />
-                  <span className="text-sm font-medium truncate">{council.name.replace(' Council', '').replace(' City', '')}</span>
-                </div>
-                <span className="text-xs text-slate-500">{council.issues.total} issues</span>
+        <input
+          type="text"
+          placeholder="Search councils..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-500 mb-4"
+        />
+
+        <div className="space-y-1 max-h-[40vh] overflow-y-auto">
+          {filtered?.features.map((f) => {
+            const code = String(f.properties?.LAD23CD ?? '');
+            const name = String(f.properties?.LAD23NM ?? '');
+            const mv = getMetric(code, name, metric);
+            return (
+              <div
+                key={code}
+                className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-800/50 border border-slate-700/50"
+              >
+                <span className="text-sm text-slate-200 truncate">{name}</span>
+                <span
+                  className="w-3 h-3 rounded-full flex-shrink-0 ml-2"
+                  style={{ backgroundColor: colorFor(mv) }}
+                />
               </div>
-              <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
-                <span>📍 {council.region}</span>
-                <span>💰 +{council.councilTax.percentageChange}%</span>
-              </div>
-            </button>
-          ))}
+            );
+          })}
         </div>
       </div>
 
-      {/* Map Area */}
       <div className="flex-1 relative">
-        <MapContainer
-          center={mapCenter}
-          zoom={mapZoom}
-          className="h-full w-full"
-          zoomControl={false}
-        >
-          <MapController center={mapCenter} zoom={mapZoom} />
-          <TileLayer
-            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          />
-          
-          {filteredCouncils.map((council) => (
-            <CircleMarker
-              key={council.id}
-              center={council.boundaryCenter}
-              radius={getMarkerSize(council)}
-              pathOptions={{
-                color: getSeverityColor(council.issues),
-                fillColor: getSeverityColor(council.issues),
-                fillOpacity: 0.6,
-                weight: 2,
-              }}
-              eventHandlers={{
-                click: () => handleCouncilClick(council),
-              }}
-            >
-              <Tooltip>
-                <div className="text-xs">
-                  <strong>{council.name.replace(' Council', '')}</strong><br />
-                  Issues: {council.issues.total} | Tax: +{council.councilTax.percentageChange}%
-                </div>
-              </Tooltip>
-              <Popup>
-                <div className="text-sm min-w-[200px]">
-                  <h3 className="font-bold text-base mb-1">{council.name}</h3>
-                  <p className="text-xs text-gray-600 mb-2">{council.region} • {council.type}</p>
-                  <div className="space-y-1">
-                    <p><strong>MP:</strong> {council.mp} ({council.mpParty})</p>
-                    <p><strong>Population:</strong> {council.population.toLocaleString()}</p>
-                    <p><strong>Council Tax (Band D):</strong> £{council.councilTax.bandD}</p>
-                    <p><strong>Tax Rise:</strong> <span className="text-red-600">+{council.councilTax.percentageChange}%</span></p>
-                    <p><strong>Total Budget:</strong> £{(council.budget.total / 1000000).toFixed(0)}M</p>
-                    <p><strong>Issues:</strong> {council.issues.total} ({council.issues.critical} critical)</p>
-                  </div>
-                  <Link 
-                    to={`/council/${council.id}`}
-                    className="inline-block mt-2 px-3 py-1 bg-emerald-600 text-white rounded text-xs hover:bg-emerald-700"
-                  >
-                    View Full Details →
-                  </Link>
-                </div>
-              </Popup>
-            </CircleMarker>
-          ))}
-        </MapContainer>
+        {error ? (
+          <div className="h-full flex items-center justify-center p-8">
+            <div className="glass-card rounded-xl p-6 text-center max-w-md">
+              <p className="text-red-400 text-sm mb-2">Map data failed to load</p>
+              <p className="text-slate-400 text-xs">{error}</p>
+            </div>
+          </div>
+        ) : (
+          <MapContainer center={[54.5, -2.5]} zoom={6} className="h-full w-full" zoomControl={true}>
+            <MapController bounds={null} />
+            {filtered && (
+              <GeoJSON key={metric + search} data={filtered as any} style={style} onEachFeature={onEach} />
+            )}
+          </MapContainer>
+        )}
 
-        {/* Map Controls Overlay */}
-        <div className="absolute top-4 right-4 flex flex-col gap-2 z-[1000]">
+        <div className="absolute top-4 right-4 z-[1000]">
           <button
-            onClick={() => { setMapCenter([54.5, -2.5]); setMapZoom(6); }}
+            onClick={() => setSearch('')}
             className="p-2 glass-card rounded-lg hover:bg-slate-700 transition-all"
             title="Reset view"
           >
             <Locate className="w-4 h-4" />
           </button>
         </div>
-
-        {/* Selected Council Info Panel */}
-        {selectedCouncil && (
-          <div className="absolute bottom-4 left-4 right-4 lg:left-4 lg:right-auto lg:w-96 z-[1000]">
-            <div className="glass-card rounded-xl p-4 border border-slate-700/50">
-              <div className="flex items-start justify-between mb-3">
-                <div>
-                  <h3 className="font-bold text-lg">{selectedCouncil.name}</h3>
-                  <p className="text-sm text-slate-400">{selectedCouncil.region} • {selectedCouncil.constituency}</p>
-                </div>
-                <button 
-                  onClick={() => setSelectedCouncil(null)}
-                  className="text-slate-500 hover:text-slate-300"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 mb-3">
-                <div className="bg-slate-800/50 rounded-lg p-2">
-                  <div className="flex items-center gap-1 text-xs text-slate-400 mb-1">
-                    <AlertTriangle className="w-3 h-3" /> Severity
-                  </div>
-                  <div className="font-semibold text-sm" style={{ color: getSeverityColor(selectedCouncil.issues) }}>
-                    {getSeverityLabel(selectedCouncil.issues)}
-                  </div>
-                </div>
-                <div className="bg-slate-800/50 rounded-lg p-2">
-                  <div className="flex items-center gap-1 text-xs text-slate-400 mb-1">
-                    <TrendingUp className="w-3 h-3" /> Tax Rise
-                  </div>
-                  <div className="font-semibold text-sm text-red-400">
-                    +{selectedCouncil.councilTax.percentageChange}%
-                  </div>
-                </div>
-                <div className="bg-slate-800/50 rounded-lg p-2">
-                  <div className="flex items-center gap-1 text-xs text-slate-400 mb-1">
-                    <PoundSterling className="w-3 h-3" /> Budget
-                  </div>
-                  <div className="font-semibold text-sm">
-                    £{(selectedCouncil.budget.total / 1000000000).toFixed(1)}B
-                  </div>
-                </div>
-                <div className="bg-slate-800/50 rounded-lg p-2">
-                  <div className="flex items-center gap-1 text-xs text-slate-400 mb-1">
-                    <Users className="w-3 h-3" /> Reports
-                  </div>
-                  <div className="font-semibold text-sm">
-                    {selectedCouncil.issues.total}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mb-3">
-                <p className="text-xs text-slate-400 mb-1">MP: <span className="text-slate-200">{selectedCouncil.mp}</span> ({selectedCouncil.mpParty})</p>
-                <p className="text-xs text-slate-400">Council Tax Band D: <span className="text-slate-200">£{selectedCouncil.councilTax.bandD}/year</span></p>
-              </div>
-
-              <Link
-                to={`/council/${selectedCouncil.id}`}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 rounded-lg hover:bg-emerald-500/30 transition-all text-sm font-medium"
-              >
-                <Info className="w-4 h-4" />
-                Full Council Dashboard
-              </Link>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
