@@ -1,1 +1,84 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@layer base {
+  :root {
+    --color-primary: #1e3a5f;
+    --color-secondary: #2d6a4f;
+    --color-accent: #e63946;
+    --color-warning: #f4a261;
+    --color-success: #2a9d8f;
+    --color-bg: #0f172a;
+    --color-surface: #1e293b;
+    --color-surface-2: #334155;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: #e2e8f0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #475569 #1e293b;
+  }
+}
+
+@layer components {
+  .leaflet-container {
+    background: #0f172a !important;
+    border-radius: 0.75rem;
+  }
+
+  .leaflet-tile-pane {
+    filter: brightness(0.7) contrast(1.2) saturate(0.3) hue-rotate(180deg) invert(1);
+  }
+
+  .council-region {
+    transition: fill-opacity 0.2s ease;
+  }
+
+  .council-region:hover {
+    fill-opacity: 0.9;
+    stroke: #fff;
+    stroke-width: 2;
+  }
+
+  .glass-card {
+    background: rgba(30, 41, 59, 0.8);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(71, 85, 105, 0.5);
+  }
+
+  .gradient-border {
+    position: relative;
+  }
+
+  .gradient-border::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, #2a9d8f, #e63946);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+
+  .pulse-dot {
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.5); }
+  }
+
+  .severity-critical { background: linear-gradient(135deg, #dc2626, #991b1b); }
+  .severity-major { background: linear-gradient(135deg, #ea580c, #c2410c); }
+  .severity-moderate { background: linear-gradient(135deg, #d97706, #b45309); }
+  .severity-minor { background: linear-gradient(135deg, #16a34a, #15803d); }
+}
