@@ -1,0 +1,11 @@
+# statichost.eu build configuration
+# Docs: https://www.statichost.eu/docs/build-config/
+
+# Docker image (linux/amd64) used to build the site
+image: node:22-bookworm
+
+# Build command, run with /bin/sh from the repo root (/repo)
+command: npm ci && npm run build
+
+# Directory to publish, relative to repo root
+public: dist

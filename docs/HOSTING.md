@@ -17,8 +17,13 @@ outage and gives a clean EU-hosted mirror.
 
 - Site name: `councilwatch`
 - Live URL: `https://councilwatch.statichost.page`
-- Build command: `npm run build`
-- Output directory: `dist`
+- Build config lives in `statichost.yml` at the repo root:
+  ```yaml
+  image: node:22-bookworm
+  command: npm ci && npm run build
+  public: dist
+  ```
+  statichost reads this file automatically; the dashboard fields can be left at defaults.
 
 ### Git builder workflow (auto-deploy)
 
