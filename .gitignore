@@ -3,3 +3,12 @@ node_modules/
 dist/
 build/
 *.log
+
+# Environment / secrets (never commit real keys)
+.env
+.env.local
+.env.*
+!.env.example
+
+# statichost upload artifact
+statichost.zip
