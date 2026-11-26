@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { generateIdentity, nsecOf, npubOf, buildReportEvent, REPORT_KIND } from '../nostr';
+import { signReportEvent } from '../nostr';
+import { verifyEvent } from 'nostr-tools';
 
 describe('generateIdentity', () => {
   it('returns a 64-char hex public key and a 32-byte secret key', () => {
@@ -48,5 +50,26 @@ describe('buildReportEvent', () => {
     const ev = buildReportEvent(input, 'abc123');
     const now = Math.floor(Date.now() / 1000);
     expect(Math.abs(now - ev.created_at)).toBeLessThan(5);
+  });
+});
+
+describe('signReportEvent', () => {
+  it('produces a verified event with id, sig, and the signer pubkey', () => {
+    const id = generateIdentity();
+    const template = buildReportEvent(
+      {
+        councilLad: 'E08000025',
+        category: 'corruption',
+        severity: 'critical',
+        title: 'T',
+        description: 'D',
+      },
+      'r1'
+    );
+    const signed = signReportEvent(template, id.secretKey);
+    expect(signed.pubkey).toBe(id.publicKey);
+    expect(signed.id).toMatch(/^[0-9a-f]{64}$/);
+    expect(signed.sig).toMatch(/^[0-9a-f]{128}$/);
+    expect(verifyEvent(signed)).toBe(true);
   });
 });

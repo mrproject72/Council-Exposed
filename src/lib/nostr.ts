@@ -1,5 +1,5 @@
-import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools';
-import type { EventTemplate } from 'nostr-tools';
+import { generateSecretKey, getPublicKey, nip19, finalizeEvent } from 'nostr-tools';
+import type { EventTemplate, VerifiedEvent } from 'nostr-tools';
 
 export const REPORT_KIND = 30000;
 
@@ -46,4 +46,8 @@ export function buildReportEvent(input: ReportInput, reportId: string): EventTem
     }),
     created_at: Math.floor(Date.now() / 1000),
   };
+}
+
+export function signReportEvent(template: EventTemplate, secretKey: Uint8Array): VerifiedEvent {
+  return finalizeEvent(template, secretKey);
 }
