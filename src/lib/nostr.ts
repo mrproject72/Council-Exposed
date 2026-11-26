@@ -1,4 +1,4 @@
-import { generateSecretKey, getPublicKey, nip19, finalizeEvent } from 'nostr-tools';
+import { generateSecretKey, getPublicKey, nip19, finalizeEvent, SimplePool } from 'nostr-tools';
 import type { EventTemplate, VerifiedEvent } from 'nostr-tools';
 import type { Event } from 'nostr-tools';
 
@@ -51,6 +51,30 @@ export function buildReportEvent(input: ReportInput, reportId: string): EventTem
 
 export function signReportEvent(template: EventTemplate, secretKey: Uint8Array): VerifiedEvent {
   return finalizeEvent(template, secretKey);
+}
+
+export async function publishToRelays(
+  event: VerifiedEvent,
+  relays: string[]
+): Promise<{ published: string[]; failed: string[] }> {
+  const pool = new SimplePool();
+  const published: string[] = [];
+  const failed: string[] = [];
+  await Promise.all(
+    relays.map(async (url) => {
+      try {
+        await pool.publish([url], event);
+        published.push(url);
+      } catch {
+        failed.push(url);
+      }
+    })
+  );
+  pool.close(relays);
+  if (published.length === 0) {
+    throw new Error('Failed to publish to any relay');
+  }
+  return { published, failed };
 }
 
 
