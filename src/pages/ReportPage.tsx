@@ -2,6 +2,15 @@ import { useState } from 'react';
 import { FileText, AlertTriangle, Upload, Send, CheckCircle, Info } from 'lucide-react';
 import { councils } from '../data/councils';
 import { categoryLabels, severityLabels, ReportCategory, Severity } from '../data/community';
+import {
+  generateIdentity,
+  nsecOf,
+  buildReportEvent,
+  signReportEvent,
+  publishToRelays,
+  type ReportInput,
+} from '../lib/nostr';
+import { loadRelayConfig } from '../lib/relayConfig';
 
 const ReportPage = () => {
   const [formData, setFormData] = useState({
@@ -16,16 +25,58 @@ const ReportPage = () => {
     anonymous: true,
   });
   const [submitted, setSubmitted] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishedNsec, setPublishedNsec] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setPublishing(true);
+    setError(null);
+    setPublishedNsec(null);
+    try {
+      const cfg = await loadRelayConfig();
+      const council = councils.find((c) => c.id === formData.council);
+      if (!council) throw new Error('Select a council first');
+      const identity = generateIdentity();
+      const input: ReportInput = {
+        councilLad: council.ladCode,
+        category: formData.category as string,
+        severity: formData.severity as string,
+        title: formData.title,
+        description: formData.description,
+        evidence: formData.evidence || undefined,
+      };
+      const signed = signReportEvent(buildReportEvent(input, crypto.randomUUID()), identity.secretKey);
+      const res = await publishToRelays(signed, cfg.relays);
+      if (!formData.anonymous) {
+        localStorage.setItem(
+          'cw_identity',
+          JSON.stringify({ publicKey: identity.publicKey, secretKey: Array.from(identity.secretKey) })
+        );
+        setPublishedNsec(nsecOf(identity));
+      }
+      setSubmitted(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Publish failed');
+    } finally {
+      setPublishing(false);
+    }
   };
 
   if (submitted) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
         <div className="glass-card rounded-2xl p-8 max-w-lg text-center">
+          {publishedNsec && (
+            <div className="mb-6 p-4 border border-amber-500/50 rounded-xl text-left">
+              <p className="font-bold text-amber-400 mb-1">Save your key now.</p>
+              <p className="text-sm text-slate-300 mb-2">
+                This is the only way to edit or delete your report later. Store it somewhere safe.
+              </p>
+              <code className="break-all text-xs text-amber-300">{publishedNsec}</code>
+            </div>
+          )}
           <div className="w-16 h-16 rounded-full bg-emerald-500/20 flex items-center justify-center mx-auto mb-4">
             <CheckCircle className="w-8 h-8 text-emerald-400" />
           </div>
@@ -265,13 +316,17 @@ const ReportPage = () => {
               By submitting, you confirm that the information provided is truthful to the best of your knowledge. 
               False reports may be removed and could result in account suspension.
             </p>
-            <button
-              type="submit"
-              className="flex items-center gap-2 px-8 py-3 bg-gradient-to-r from-red-500 to-orange-500 text-white font-semibold rounded-xl hover:from-red-600 hover:to-orange-600 transition-all shadow-lg shadow-red-500/25"
-            >
-              <Send className="w-4 h-4" />
-              Submit Report
-            </button>
+            <div className="flex flex-col items-end">
+              {error && <div role="alert" className="text-red-400 text-sm mb-2">{error}</div>}
+              <button
+                type="submit"
+                disabled={publishing}
+                className="flex items-center gap-2 px-8 py-3 bg-gradient-to-r from-red-500 to-orange-500 text-white font-semibold rounded-xl hover:from-red-600 hover:to-orange-600 transition-all shadow-lg shadow-red-500/25 disabled:opacity-50"
+              >
+                <Send className="w-4 h-4" />
+                {publishing ? 'Publishing...' : 'Submit Report'}
+              </button>
+            </div>
           </div>
         </form>
       </div>
