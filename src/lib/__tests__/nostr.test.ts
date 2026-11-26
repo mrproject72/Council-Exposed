@@ -123,4 +123,22 @@ describe('parseReportEvent', () => {
     );
     expect(parseReportEvent(bad)).toBeNull();
   });
+
+  it('returns null when the first t tag is not a valid LAD code', () => {
+    const id = generateIdentity();
+    const bad = signReportEvent(
+      buildReportEvent(
+        {
+          councilLad: 'not-a-lad',
+          category: 'corruption',
+          severity: 'critical',
+          title: 'T',
+          description: 'D',
+        },
+        'r1'
+      ),
+      id.secretKey
+    );
+    expect(parseReportEvent(bad)).toBeNull();
+  });
 });

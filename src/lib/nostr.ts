@@ -32,21 +32,22 @@ export interface ReportInput {
 }
 
 export function buildReportEvent(input: ReportInput, reportId: string): EventTemplate {
-  return {
-    kind: REPORT_KIND,
-    tags: [
-      ['d', reportId],
-      ['t', input.councilLad],
-      ['t', input.category],
-      ['t', input.severity],
-    ],
-    content: JSON.stringify({
+    const content: { title: string; description: string; evidence?: string } = {
       title: input.title,
       description: input.description,
-      evidence: input.evidence ?? '',
-    }),
-    created_at: Math.floor(Date.now() / 1000),
-  };
+    };
+    if (input.evidence) content.evidence = input.evidence;
+    return {
+      kind: REPORT_KIND,
+      tags: [
+        ['d', reportId],
+        ['t', input.councilLad],
+        ['t', input.category],
+        ['t', input.severity],
+      ],
+      content: JSON.stringify(content),
+      created_at: Math.floor(Date.now() / 1000),
+    };
 }
 
 export function signReportEvent(template: EventTemplate, secretKey: Uint8Array): VerifiedEvent {
@@ -96,6 +97,8 @@ export function parseReportEvent(event: Event): Report | null {
   const dTag = event.tags.find((t) => t[0] === 'd');
   const tTags = event.tags.filter((t) => t[0] === 't').map((t) => t[1]);
   if (!dTag || tTags.length < 3) return null;
+  const lad = tTags[0];
+  if (!/^[EWSN]\d{8}$/.test(lad)) return null;
   let parsed: { title?: string; description?: string; evidence?: string };
   try {
     parsed = JSON.parse(event.content);
@@ -106,7 +109,7 @@ export function parseReportEvent(event: Event): Report | null {
     id: dTag[1],
     eventId: event.id,
     pubkey: event.pubkey,
-    councilLad: tTags[0],
+    councilLad: lad,
     category: tTags[1],
     severity: tTags[2],
     title: parsed.title ?? '',
@@ -119,6 +122,11 @@ export function parseReportEvent(event: Event): Report | null {
 export async function fetchCouncilReports(councilLad: string, relays: string[]): Promise<Report[]> {
   const pool = new SimplePool();
   try {
+    try {
+      await Promise.any(relays.map((r) => pool.ensureRelay(r)));
+    } catch {
+      throw new Error('No relay reachable for council feed');
+    }
     const events = await pool.querySync(relays, {
       kinds: [REPORT_KIND],
       '#t': [councilLad],

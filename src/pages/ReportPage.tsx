@@ -38,6 +38,9 @@ const ReportPage = () => {
       const cfg = await loadRelayConfig();
       const council = councils.find((c) => c.id === formData.council);
       if (!council) throw new Error('Select a council first');
+      if (!formData.category || !formData.severity) {
+        throw new Error('Choose a category and severity');
+      }
       const identity = generateIdentity();
       const input: ReportInput = {
         councilLad: council.ladCode,
