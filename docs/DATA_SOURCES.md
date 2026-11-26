@@ -69,3 +69,82 @@ spending**. The FOI/MP/postcode sources need API keys before they can be wired.
 Catalogue and plan defined. Service layer started: `src/services/ons.ts` (boundaries) and
 `src/services/datagov.ts` (dataset search), both with error surfacing and no fallback. Live
 UI integration is next (see `PLAN.md` Phase 1).
+
+## Council composition, control & census (added 2026-11-26)
+
+The dashboard dimension for "who runs this council": control, councillors, last election
+result, and demographics. This is build-time ingested, non-user data. It does NOT live on
+Nostr (that is user content). It joins to the ONS ward/LAD codes we already use and is
+stored on the VPS (Postgres), served as a small read API or exported static JSON.
+
+| Source | What it gives | Licence | Use |
+|--------|---------------|---------|-----|
+| Democracy Club (EveryElection, Candidates Wiki, Representatives, API/CSV) | Candidates, results, ~19k elected reps incl. councillors | CC BY 4.0 | Workhorse for candidates, results, reps |
+| ONS ward boundaries | Ward + LAD geometry | OGL v3.0 (contains OS Crown copyright) | Geo backbone / join key |
+| Census (ONS + National Records of Scotland) | Demographics | OGL / standard | Demographics panel |
+| Rallings and Thrasher method | Multi-member ward party-share computation | Method (not data) | Adopt and document as our method |
+| PollCheck (`/council-control-map`) | Council control | (c) all rights reserved, no open licence, no API | Cross-check / reference ONLY, not redistributable |
+
+Verified 2026-11-26: Democracy Club confirmed as the open workhorse. The user-cited
+"Open Council Data" at opencouncildata.org is the Australian open-data toolkit (2016), not
+UK councillors, so it is not used. DCLEAPIL / Leman (2025) vote counts could not be verified
+and are not used. We standardize on Democracy Club only.
+
+### Rallings and Thrasher method (our computation)
+
+In wards electing more than one councillor, a party's share counts only its leading candidate.
+Independents count individually. The lead is the gap between the top two parties' shares. This
+is the standard convention used for UK local-election control and is applied in the ingest
+pipeline to derive per-ward and per-council control figures.
+
+### Licensing rule for the public repo
+
+CC BY-SA 4.0 content is share-alike: anything derived from it must itself be CC BY-SA 4.0
+with attribution, and cannot be relicensed under the code licence. Such data goes in a separate
+`data/` directory with its own `LICENSE` (CC BY-SA 4.0) and a `NOTICE` attribution file. OGL
+v3.0 and CC BY 4.0 are permissive and may be mixed. Democracy Club (CC BY 4.0) is the chosen
+source, so the share-alike complication does not currently apply, but the rule stands if a
+CC BY-SA source is added later.
+
+## Accountability-layer sources (added 2026-11-26)
+
+For the facts and accountability layer (see
+`docs/superpowers/specs/2026-11-26-facts-and-accountability-layer-design.md`). The governing
+rule: **every exposure must be justified by a source** (URL, publisher, date accessed). No
+source, no publish. We link and may quote a short attributed excerpt; never republish full
+articles.
+
+| Source | What it gives | Access | Use |
+|--------|---------------|--------|-----|
+| External news articles | Sourced exposure of misconduct | Link + short attributed excerpt | Justify each exposure item |
+| UK Parliament Petitions | Official petitions referencing a council | Official data/API | External action, link-only |
+| change.org | Community petitions by council | API (check ToS before automated access) | External action, link-only |
+| Register of interests (Electoral Commission / council) | Councillor declared interests | Public record | Candidate reputation, responsiveness score |
+| Council meeting minutes / attendance | Attendance and voting record | Council sites / Open Council Data UK | Responsiveness score (attributable only) |
+| Published standards / audit findings, regulatory sanctions | Misconduct findings | Public record | Candidate reputation |
+
+Candidate reputation and the responsiveness score are gated behind these public-record sources
+plus a right-of-reply flow. Spent convictions are excluded (Rehabilitation of Offenders Act
+1974). The responsiveness score uses only behaviour the councillor personally controls, never
+council-wide FOI performance.
+
+### Councillor attendance and roles sources
+
+Attendance and public duties come from each council's meeting management system. There is no
+single national structured dataset; coverage is uneven and ingestion is per-council.
+
+| Vendor / source | What it gives | Access |
+|-----------------|---------------|--------|
+| Modular (Idox / Open Objects) | Agendas, minutes, committees, attendance | Public portal, some API |
+| InBrief (Civica) | Committee and minutes portal | Public portal |
+| One Click Council | Agendas, minutes | Public portal |
+| PubGuard | Agendas, minutes | Public portal |
+| DotDotGov | Meeting data with an API | API |
+| Council leadership / committee pages | Cabinet, portfolios, committee membership, leader/mayor | Council website |
+| Democracy Club Representatives | Councillor, ward, party (not portfolios) | API/CSV, CC BY 4.0 |
+
+Strategy: pilot 10 to 20 councils with the most machine-readable sources first, prove the
+normalisation pipeline, then expand. The Open Council Data UK aggregator could not be reached
+from the build environment; confirm its URL and licence before relying on it as a shortcut.
+Attendance must include apologies; absence is not dereliction; missing data shows "not available",
+never a zero.
