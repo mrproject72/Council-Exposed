@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { fetchCouncilReports, type Report as NostrReport } from '../lib/nostr';
+import { loadRelayConfig } from '../lib/relayConfig';
 import { Users, FileText, Shield, MapPin, Calendar, ThumbsUp, MessageSquare } from 'lucide-react';
 import { councils } from '../data/councils';
 import {
@@ -35,6 +37,37 @@ const CommunityPage = () => {
   const [tab, setTab] = useState<'reports' | 'actions'>('reports');
   const [councilFilter, setCouncilFilter] = useState('all');
   const [severityFilter, setSeverityFilter] = useState<'all' | Severity>('all');
+  const [liveReports, setLiveReports] = useState<NostrReport[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [feedError, setFeedError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      if (councilFilter === 'all') {
+        setLiveReports(null);
+        return;
+      }
+      const council = councils.find((c) => c.id === councilFilter);
+      if (!council) return;
+      setLoading(true);
+      setFeedError(null);
+      try {
+        const cfg = await loadRelayConfig();
+        const reports = await fetchCouncilReports(council.ladCode, cfg.relays);
+        if (!cancelled) setLiveReports(reports);
+      } catch (err) {
+        if (!cancelled) {
+          setFeedError(err instanceof Error ? err.message : 'Failed to load feed');
+          setLiveReports(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    load();
+    return () => { cancelled = true; };
+  }, [councilFilter]);
 
   const reports = useMemo(
     () =>
@@ -115,31 +148,35 @@ const CommunityPage = () => {
 
         {tab === 'reports' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {reports.map((report: Report) => (
-              <div key={report.id} className="glass-card rounded-xl p-6 flex flex-col">
+            {councilFilter === 'all' && (
+              <p className="text-slate-400 text-sm col-span-full text-center py-8">Select a council above to load live reports.</p>
+            )}
+            {councilFilter !== 'all' && loading && (
+              <p className="text-slate-400 text-sm col-span-full text-center py-8">Loading live reports...</p>
+            )}
+            {councilFilter !== 'all' && feedError && (
+              <div role="alert" className="text-red-400 text-sm col-span-full">{feedError}</div>
+            )}
+            {councilFilter !== 'all' && !loading && !feedError && liveReports && liveReports.filter((r) => severityFilter === 'all' || r.severity === severityFilter).map((r: NostrReport) => (
+              <div key={r.id} className="glass-card rounded-xl p-6 flex flex-col">
                 <div className="flex items-center gap-2 mb-3">
-                  <span className={`px-2 py-1 rounded-md text-xs font-medium ${severityBadge[report.severity]}`}>
-                    {report.severity.toUpperCase()}
+                  <span className={`px-2 py-1 rounded-md text-xs font-medium ${severityBadge[r.severity as Severity]}`}>
+                    {r.severity.toUpperCase()}
                   </span>
-                  <span className="text-xs text-slate-500">{report.submittedAt}</span>
+                  <span className="text-xs text-slate-500">{new Date(r.createdAt * 1000).toISOString().slice(0, 10)}</span>
                 </div>
-                <h3 className="font-semibold text-slate-200 mb-2 line-clamp-2">{report.title}</h3>
-                <p className="text-sm text-slate-400 line-clamp-3 mb-4">{report.description}</p>
+                <h3 className="font-semibold text-slate-200 mb-2 line-clamp-2">{r.title}</h3>
+                <p className="text-sm text-slate-400 line-clamp-3 mb-4">{r.description}</p>
                 <div className="mt-auto flex items-center justify-between text-xs text-slate-500">
-                  <span className="text-emerald-400">{councilName(report.councilId)}</span>
-                  <span className="flex items-center gap-3">
-                    <span className="flex items-center gap-1">
-                      <ThumbsUp className="w-3 h-3" /> {report.upvotes}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <MessageSquare className="w-3 h-3" /> {report.comments}
-                    </span>
-                  </span>
+                  <span className="text-emerald-400">{councilName(councilFilter)}</span>
                 </div>
-                <div className="mt-3 text-xs text-slate-500">{categoryLabels[report.category]}</div>
+                <div className="mt-3 text-xs text-slate-500">{categoryLabels[r.category as keyof typeof categoryLabels] ?? r.category}</div>
+                {r.evidence && (
+                  <a href={r.evidence} className="mt-2 text-xs text-cyan-400" target="_blank" rel="noreferrer">Evidence</a>
+                )}
               </div>
             ))}
-            {reports.length === 0 && (
+            {councilFilter !== 'all' && !loading && !feedError && liveReports && liveReports.filter((r) => severityFilter === 'all' || r.severity === severityFilter).length === 0 && (
               <p className="text-slate-500 text-sm col-span-full text-center py-8">
                 No reports match these filters.
               </p>

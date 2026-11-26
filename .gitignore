@@ -12,3 +12,6 @@ build/
 
 # statichost upload artifact
 statichost.zip
+
+# SDD scratch (briefs, reports, ledger)
+.superpowers/
