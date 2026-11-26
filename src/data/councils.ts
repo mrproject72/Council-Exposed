@@ -1,5 +1,6 @@
 export interface Council {
   id: string;
+  ladCode: string;
   name: string;
   type: 'unitary' | 'district' | 'borough' | 'city' | 'county' | 'metropolitan';
   region: string;
@@ -30,6 +31,7 @@ export interface Council {
 export const councils: Council[] = [
   {
     id: "birmingham",
+    ladCode: "E08000025",
     name: "Birmingham City Council",
     type: "metropolitan",
     region: "West Midlands",
@@ -57,6 +59,7 @@ export const councils: Council[] = [
   },
   {
     id: "manchester",
+    ladCode: "E08000003",
     name: "Manchester City Council",
     type: "metropolitan",
     region: "Greater Manchester",
@@ -84,6 +87,7 @@ export const councils: Council[] = [
   },
   {
     id: "leeds",
+    ladCode: "E08000035",
     name: "Leeds City Council",
     type: "metropolitan",
     region: "West Yorkshire",
@@ -111,6 +115,7 @@ export const councils: Council[] = [
   },
   {
     id: "liverpool",
+    ladCode: "E08000012",
     name: "Liverpool City Council",
     type: "metropolitan",
     region: "Merseyside",
@@ -138,6 +143,7 @@ export const councils: Council[] = [
   },
   {
     id: "bristol",
+    ladCode: "E06000023",
     name: "Bristol City Council",
     type: "unitary",
     region: "South West",
@@ -165,6 +171,7 @@ export const councils: Council[] = [
   },
   {
     id: "sheffield",
+    ladCode: "E08000019",
     name: "Sheffield City Council",
     type: "metropolitan",
     region: "South Yorkshire",
@@ -192,6 +199,7 @@ export const councils: Council[] = [
   },
   {
     id: "newcastle",
+    ladCode: "E08000021",
     name: "Newcastle City Council",
     type: "metropolitan",
     region: "Tyne and Wear",
@@ -219,6 +227,7 @@ export const councils: Council[] = [
   },
   {
     id: "nottingham",
+    ladCode: "E06000018",
     name: "Nottingham City Council",
     type: "unitary",
     region: "East Midlands",
@@ -246,6 +255,7 @@ export const councils: Council[] = [
   },
   {
     id: "leicester",
+    ladCode: "E06000016",
     name: "Leicester City Council",
     type: "unitary",
     region: "East Midlands",
@@ -273,6 +283,7 @@ export const councils: Council[] = [
   },
   {
     id: "brighton",
+    ladCode: "E06000043",
     name: "Brighton & Hove City Council",
     type: "unitary",
     region: "South East",
@@ -300,6 +311,7 @@ export const councils: Council[] = [
   },
   {
     id: "southampton",
+    ladCode: "E06000045",
     name: "Southampton City Council",
     type: "unitary",
     region: "South East",
@@ -327,6 +339,7 @@ export const councils: Council[] = [
   },
   {
     id: "plymouth",
+    ladCode: "E06000026",
     name: "Plymouth City Council",
     type: "unitary",
     region: "South West",
@@ -354,6 +367,7 @@ export const councils: Council[] = [
   },
   {
     id: "coventry",
+    ladCode: "E08000026",
     name: "Coventry City Council",
     type: "metropolitan",
     region: "West Midlands",
@@ -381,6 +395,7 @@ export const councils: Council[] = [
   },
   {
     id: "wolverhampton",
+    ladCode: "E08000031",
     name: "Wolverhampton City Council",
     type: "metropolitan",
     region: "West Midlands",
@@ -408,6 +423,7 @@ export const councils: Council[] = [
   },
   {
     id: "bradford",
+    ladCode: "E08000032",
     name: "Bradford City Council",
     type: "metropolitan",
     region: "West Yorkshire",
@@ -435,6 +451,7 @@ export const councils: Council[] = [
   },
   {
     id: "cardiff",
+    ladCode: "W06000015",
     name: "Cardiff Council",
     type: "unitary",
     region: "Wales",
@@ -462,6 +479,7 @@ export const councils: Council[] = [
   },
   {
     id: "edinburgh",
+    ladCode: "S12000036",
     name: "City of Edinburgh Council",
     type: "unitary",
     region: "Scotland",
@@ -489,6 +507,7 @@ export const councils: Council[] = [
   },
   {
     id: "glasgow",
+    ladCode: "S12000049",
     name: "Glasgow City Council",
     type: "unitary",
     region: "Scotland",
@@ -516,6 +535,7 @@ export const councils: Council[] = [
   },
   {
     id: "swansea",
+    ladCode: "W06000011",
     name: "Swansea Council",
     type: "unitary",
     region: "Wales",
@@ -543,6 +563,7 @@ export const councils: Council[] = [
   },
   {
     id: "belfast",
+    ladCode: "N09000003",
     name: "Belfast City Council",
     type: "district",
     region: "Northern Ireland",

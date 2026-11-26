@@ -2,8 +2,11 @@
 // Fetch ONS Local Authority District boundaries (generalized) and write a
 // GeoJSON file for the map. Run: node scripts/build-boundaries.mjs
 //
-// Source: ONS Open Geography, LAD Dec 2023 UK BUC (clipped). Generalized with
-// maxAllowableOffset to keep the file small (~176 KB for all 361 UK LADs).
+// Source: ONS Open Geography, LAD Dec 2023 UK BGC (Generalised ~20m, clipped).
+// BGC is used rather than BUC (Ultra generalised ~500m) because BUC collapses
+// each council to a handful of points (Newham has 9 total), which renders as
+// meaningless triangles with gaps. maxAllowableOffset=0.0005 (~50m) keeps the
+// shapes recognisable at ~4.7 MB for all 361 UK LADs.
 
 import fs from 'fs';
 import path from 'path';
@@ -12,8 +15,8 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const URL =
-  'https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Local_Authority_Districts_December_2023_Boundaries_UK_BUC/FeatureServer/0/query' +
-  '?where=1%3D1&outFields=LAD23CD%2CLAD23NM&f=geojson&maxAllowableOffset=0.02&resultRecordCount=0';
+  'https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Local_Authority_Districts_December_2023_Boundaries_UK_BGC/FeatureServer/0/query' +
+  '?where=1%3D1&outFields=LAD23CD%2CLAD23NM&f=geojson&maxAllowableOffset=0.0005&resultRecordCount=0';
 
 const OUT = path.join(__dirname, '..', 'public', 'data', 'lad-boundaries.geojson');
 
