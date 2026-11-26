@@ -94,7 +94,11 @@ Routes (in `App.tsx`): `/`, `/map`, `/council/:id`, `/report`, `/community`,
 - **Do not invent specs.** "Would be nice" is not a requirement. Ask one question if a
   request can be read two ways before writing code.
 - **No em dashes** anywhere (docs, code comments, UI). Use a comma or colon instead.
-- **Never expose secrets.** Supabase keys and any API keys go in env vars, never in git.
+- **Public repo: never commit secrets.** This repository is public. No API keys, tokens,
+  or credentials go in tracked files or git history, ever. Supabase keys, the statichost
+  token, and any other secrets live only in a local `.env` (gitignored) or deploy-time env
+  vars. `.env.example` is the only tracked template and must contain no real values.
+  Rotate any key that has been shared in plaintext.
 - **Finish the task, then continue the backlog.** New issues go to `docs/PLAN.md` (or a
   dated updates file), not silently dropped.
 - **Clean up after yourself.** No leftover temp files or scripts.
