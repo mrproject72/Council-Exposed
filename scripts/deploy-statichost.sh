@@ -28,8 +28,9 @@ NPM_CLI="${NPM_CLI:-npm}"
 echo "Building..."
 "$NPM_CLI" run build
 
-ZIP="$(mktemp -t councilwatch.XXXXXX.zip)"
-trap 'rm -f "$ZIP"' EXIT
+TMP_DIR="$(mktemp -d)"
+ZIP="$TMP_DIR/councilwatch.zip"
+trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "Zipping dist/ contents..."
 ( cd dist && zip -qr "$ZIP" . )
