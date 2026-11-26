@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Run the statichost direct-upload deploy on every push.
+#
+# The statichost Git builder also auto-deploys on push; this is a second,
+# direct-upload copy. A deploy failure warns but does NOT block the git push.
+#
+# Requires: core.hooksPath set to .githooks (see docs/HOSTING.md) and a
+# STATICHOST_APIKEY in .env.
+set -uo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+DEPLOY="$REPO_ROOT/scripts/deploy-statichost.sh"
+
+if [ ! -x "$DEPLOY" ]; then
+  echo "pre-push: deploy script not found or not executable, skipping." >&2
+  exit 0
+fi
+
+if [ ! -f "$REPO_ROOT/.env" ]; then
+  echo "pre-push: no .env with STATICHOST_APIKEY, skipping deploy." >&2
+  exit 0
+fi
+
+echo "pre-push: running statichost deploy..."
+if ! "$DEPLOY"; then
+  echo "pre-push: WARNING statichost deploy failed. Push continuing; the Git builder will still deploy." >&2
+fi
+
+exit 0

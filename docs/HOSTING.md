@@ -48,6 +48,21 @@ endpoint. The API key is read from the environment or `.env` and is never printe
 The token is created at `https://builder.statichost.eu/account` and used as a Bearer
 token against `https://builder.statichost.eu/councilwatch/drop`.
 
+### Deploy on every push (git hook)
+
+A `pre-push` hook runs the direct-upload deploy on each push, as a second copy alongside
+the Git builder. It reads `.env` and is best-effort: a failed deploy warns but does not
+block the push.
+
+One-time setup per clone (git does not auto-enable hooks from a tracked dir):
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hook lives at `.githooks/pre-push`. To skip a deploy on a given push, temporarily
+unset the hook or remove `.env`.
+
 ## SPA routing
 
 Client-side routes (`/map`, `/council/:id`, etc.) need a fallback to `index.html` or a
