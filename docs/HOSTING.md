@@ -22,15 +22,13 @@ outage and gives a clean EU-hosted mirror.
 
 ### Git builder workflow (auto-deploy)
 
-1. Push this repo to a git host statichost supports (GitHub, GitLab, Bitbucket,
-   Forgejo/Codeberg, Azure DevOps). The repo currently has no remote; add one:
-   ```bash
-   git remote add origin <your-repo-url>
-   git push -u origin master
-   ```
-2. In the statichost builder, connect that repo, set build command `npm run build` and
-   output directory `dist`.
-3. Enable the webhook so every push rebuilds and republishes.
+The repo is pushed to GitHub: `https://github.com/mrproject72/Council-Exposed.git`
+(branch `main`).
+
+1. In the statichost builder, connect that repo.
+2. Set build command `npm run build` and output directory `dist`.
+3. Enable the webhook so every push rebuilds and republishes to
+   `https://councilwatch.statichost.page`.
 
 ### Direct upload workflow (manual backup)
 
