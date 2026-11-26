@@ -115,3 +115,25 @@ export function parseReportEvent(event: Event): Report | null {
     createdAt: event.created_at,
   };
 }
+
+export async function fetchCouncilReports(councilLad: string, relays: string[]): Promise<Report[]> {
+  const pool = new SimplePool();
+  try {
+    const events = await pool.querySync(relays, {
+      kinds: [REPORT_KIND],
+      '#t': [councilLad],
+      limit: 200,
+    });
+    const reports = events
+      .map(parseReportEvent)
+      .filter((r): r is Report => r !== null);
+    const byId = new Map<string, Report>();
+    for (const r of reports) {
+      const existing = byId.get(r.id);
+      if (!existing || r.createdAt > existing.createdAt) byId.set(r.id, r);
+    }
+    return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
+  } finally {
+    pool.close(relays);
+  }
+}
