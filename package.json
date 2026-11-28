@@ -6,7 +6,11 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "build:council-tax": "node scripts/build-council-tax.mjs",
+    "build:mp": "node scripts/build-mp.mjs",
+    "build:council-list": "node scripts/build-council-list.mjs",
+    "build:boundaries": "node scripts/build-boundaries.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",
@@ -34,6 +38,7 @@
     "@types/react-dom": "^18.2.0",
     "@types/uuid": "^9.0.7",
     "@vitejs/plugin-react": "^4.3.4",
+    "adm-zip": "^0.6.1",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.7.0",
     "vite": "^6.3.5"

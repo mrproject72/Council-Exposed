@@ -15,3 +15,6 @@ statichost.zip
 
 # SDD scratch (briefs, reports, ledger)
 .superpowers/
+
+# Build-time raw data cache (regenerate with scripts/build-*.mjs)
+.cache/

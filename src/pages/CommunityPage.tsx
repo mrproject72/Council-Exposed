@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchCouncilReports, type Report as NostrReport } from '../lib/nostr';
 import { loadRelayConfig } from '../lib/relayConfig';
+import { checkRelays, type RelayStatus } from '../lib/relayStatus';
 import { Users, FileText, Shield, MapPin, Calendar, ThumbsUp, MessageSquare } from 'lucide-react';
-import { councils } from '../data/councils';
+import CouncilSearch from '../components/CouncilSearch';
 import {
   sampleReports,
   sampleActions,
@@ -30,16 +31,24 @@ const actionBadge: Record<CommunityAction['type'], string> = {
   'foi-request': 'bg-emerald-500/20 text-emerald-400',
 };
 
-const councilName = (id: string) =>
-  councils.find((c) => c.id === id)?.name.replace(' Council', '').replace(' City', '') ?? id;
-
 const CommunityPage = () => {
   const [tab, setTab] = useState<'reports' | 'actions'>('reports');
   const [councilFilter, setCouncilFilter] = useState('all');
+  const [councilLabel, setCouncilLabel] = useState('');
   const [severityFilter, setSeverityFilter] = useState<'all' | Severity>('all');
   const [liveReports, setLiveReports] = useState<NostrReport[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [relayStatus, setRelayStatus] = useState<RelayStatus[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadRelayConfig()
+      .then((cfg) => checkRelays(cfg.relays))
+      .then((s) => { if (!cancelled) setRelayStatus(s); })
+      .catch(() => { if (!cancelled) setRelayStatus(null); });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,13 +57,11 @@ const CommunityPage = () => {
         setLiveReports(null);
         return;
       }
-      const council = councils.find((c) => c.id === councilFilter);
-      if (!council) return;
       setLoading(true);
       setFeedError(null);
       try {
         const cfg = await loadRelayConfig();
-        const reports = await fetchCouncilReports(council.ladCode, cfg.relays);
+        const reports = await fetchCouncilReports(councilFilter, cfg.relays);
         if (!cancelled) setLiveReports(reports);
       } catch (err) {
         if (!cancelled) {
@@ -116,18 +123,16 @@ const CommunityPage = () => {
           </div>
 
           <div className="flex-1 flex flex-col sm:flex-row gap-3 sm:justify-end">
-            <select
-              value={councilFilter}
-              onChange={(e) => setCouncilFilter(e.target.value)}
-              className="px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-500"
-            >
-              <option value="all">All councils</option>
-              {councils.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <div className="sm:w-72">
+              <CouncilSearch
+                value={councilFilter === 'all' ? '' : councilFilter}
+                onChange={(c) => {
+                  setCouncilFilter(c?.code ?? 'all');
+                  setCouncilLabel(c?.name ?? '');
+                }}
+                placeholder="All councils (search to filter)"
+              />
+            </div>
 
             {tab === 'reports' && (
               <select
@@ -145,6 +150,25 @@ const CommunityPage = () => {
             )}
           </div>
         </div>
+
+        {relayStatus && (
+          <div className="flex flex-wrap items-center gap-2 mb-6 text-xs text-slate-500">
+            <span>
+              Relays: {relayStatus.filter((r) => r.connected).length}/{relayStatus.length} connected
+            </span>
+            <span className="flex items-center gap-1.5">
+              {relayStatus.map((r) => (
+                <span
+                  key={r.url}
+                  title={`${r.url} — ${r.connected ? (r.readable ? 'read/write' : 'read') : 'offline'}`}
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    r.connected ? (r.readable ? 'bg-emerald-500' : 'bg-amber-500') : 'bg-red-500'
+                  }`}
+                />
+              ))}
+            </span>
+          </div>
+        )}
 
         {tab === 'reports' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -168,7 +192,7 @@ const CommunityPage = () => {
                 <h3 className="font-semibold text-slate-200 mb-2 line-clamp-2">{r.title}</h3>
                 <p className="text-sm text-slate-400 line-clamp-3 mb-4">{r.description}</p>
                 <div className="mt-auto flex items-center justify-between text-xs text-slate-500">
-                  <span className="text-emerald-400">{councilName(councilFilter)}</span>
+                  <span className="text-emerald-400">{councilLabel}</span>
                 </div>
                 <div className="mt-3 text-xs text-slate-500">{categoryLabels[r.category as keyof typeof categoryLabels] ?? r.category}</div>
                 {r.evidence && (
@@ -205,7 +229,7 @@ const CommunityPage = () => {
                   </span>
                 </div>
                 <div className="mt-3 flex items-center justify-between text-xs">
-                  <span className="text-emerald-400">{councilName(action.councilId)}</span>
+                  <span className="text-emerald-400">{action.councilId}</span>
                   <span className="capitalize text-slate-400">{action.status}</span>
                 </div>
               </div>

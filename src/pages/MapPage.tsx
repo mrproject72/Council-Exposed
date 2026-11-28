@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapContainer, TileLayer, GeoJSON, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, GeoJSON, useMap, useMapEvents } from 'react-leaflet';
+import L from 'leaflet';
 import type { Layer, PathOptions, LeafletMouseEvent, Polygon } from 'leaflet';
 import { Locate, Moon, Sun, Search, X } from 'lucide-react';
-import { councils } from '../data/councils';
+import { councils, getSeverityColor } from '../data/councils';
+import { loadMp, type MpData } from '../services/mp';
 import { resolvePostcode, terminatedToastMessage } from '../lib/postcode-resolver';
 import type { PostcodeAdmin } from '../lib/postcode-resolver';
 
@@ -13,16 +15,6 @@ const TILE_URL: Record<Theme, string> = {
   dark: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
   light: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
 };
-
-// Nation is encoded in the first letter of the ONS LAD code:
-// E = England, S = Scotland, W = Wales, N = Northern Ireland.
-const NATIONS: Record<string, { name: string; color: string }> = {
-  E: { name: 'England', color: '#3b82f6' },
-  S: { name: 'Scotland', color: '#a855f7' },
-  W: { name: 'Wales', color: '#22c55e' },
-  N: { name: 'Northern Ireland', color: '#f59e0b' },
-};
-const nationOf = (code: string) => NATIONS[code.charAt(0)] ?? null;
 
 interface Selected {
   code: string;
@@ -41,6 +33,7 @@ interface PlaceInfo {
 }
 
 const POSTCODE_RE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
 function pointInRing(x: number, y: number, ring: number[][]): boolean {
   let inside = false;
@@ -103,9 +96,31 @@ const FlyController = ({ target }: { target: { center: [number, number]; zoom: n
   return null;
 };
 
+const MapClick = ({
+  geo,
+  cardFor,
+  onPick,
+}: {
+  geo: GeoJSON.FeatureCollection | null;
+  cardFor: (code: string, name: string) => string;
+  onPick: (f: GeoJSON.Feature) => void;
+}) => {
+  useMapEvents({
+    click(e) {
+      if (!geo) return;
+      const f = findCouncilAt(geo, e.latlng.lat, e.latlng.lng);
+      if (!f) return;
+      const code = String(f.properties?.LAD23CD ?? '');
+      const name = String(f.properties?.LAD23NM ?? '');
+      onPick(f);
+      L.popup().setLatLng(e.latlng).setContent(cardFor(code, name)).openOn(e.target as L.Map);
+    },
+  });
+  return null;
+};
+
 const MapPage = () => {
   const [theme, setTheme] = useState<Theme>('dark');
-  const [colorBy, setColorBy] = useState<'nation' | 'none'>('none');
   const [geo, setGeo] = useState<GeoJSON.FeatureCollection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
@@ -114,6 +129,20 @@ const MapPage = () => {
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [mpData, setMpData] = useState<MpData | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadMp()
+      .then((d) => { if (!cancelled) setMpData(d); })
+      .catch(() => { if (!cancelled) setMpData(null); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const mpByCode = useMemo(
+    () => new Map(Object.entries(mpData?.data ?? {})),
+    [mpData],
+  );
 
   useEffect(() => {
     fetch('/data/lad-boundaries.geojson')
@@ -131,13 +160,48 @@ const MapPage = () => {
     return m;
   }, []);
 
+  const cardFor = (code: string, name: string): string => {
+    const c = councilByCode.get(code);
+    const rows: string[] = [];
+    if (c && c.issues.total > 0) {
+      rows.push(
+        `<div style="font-size:12px;color:#94a3b8;margin-top:4px">Issues: <span style="color:#e2e8f0">${c.issues.total}</span>${c.issues.critical ? ` <span style="color:#f87171">(${c.issues.critical} critical)</span>` : ''}</div>`,
+      );
+    }
+    if (c && c.population > 0) {
+      rows.push(
+        `<div style="font-size:12px;color:#94a3b8">Population: <span style="color:#e2e8f0">${c.population.toLocaleString()}</span></div>`,
+      );
+    }
+    const mp = mpByCode.get(code);
+    let mpBlock = '';
+    if (mp?.mp) {
+      const photo = mp.memberId
+        ? `<img src="https://members-api.parliament.uk/api/Members/${mp.memberId}/Portrait?cropType=FullSize&webVersion=true" alt="" style="width:44px;height:44px;border-radius:8px;object-fit:cover;background:#334155" />`
+        : '';
+      const contact = [
+        mp.email ? `<div style="font-size:11px;color:#94a3b8">${mp.email}</div>` : '',
+        mp.phone ? `<div style="font-size:11px;color:#94a3b8">${mp.phone}</div>` : '',
+      ].join('');
+      const profile = mp.memberId
+        ? `<a href="https://www.theyworkforyou.com/mp/${mp.memberId}/${slug(mp.mp)}/${slug(mp.constituency)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#34d399;text-decoration:none">TheyWorkForYou</a> · <a href="https://members.parliament.uk/member/${mp.memberId}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#34d399;text-decoration:none">Parliament</a>`
+        : '';
+      mpBlock = `<div style="display:flex;gap:8px;align-items:flex-start;margin-top:8px">${photo}<div><div style="font-size:12px;color:#94a3b8">MP</div><div style="font-size:13px;color:#e2e8f0">${mp.mp}${mp.party ? ` (${mp.party})` : ''}</div><div style="font-size:11px;color:#64748b">${mp.constituency}</div>${contact}${profile ? `<div style="font-size:11px;margin-top:2px">${profile}</div>` : ''}</div></div>`;
+    }
+    const link = c
+      ? `<a href="/council/${c.id}" style="display:inline-block;margin-top:8px;font-size:12px;color:#34d399;text-decoration:none">View dashboard →</a>`
+      : '';
+    return `<div style="min-width:230px;color:#e2e8f0"><div style="font-weight:700;font-size:14px">${name}</div>${rows.join('')}${mpBlock}${link}</div>`;
+  };
+
   const style = (feature?: GeoJSON.Feature): PathOptions => {
     const code = String(feature?.properties?.LAD23CD ?? '');
     const isSel = selected?.code === code;
-    const nation = colorBy === 'nation' ? nationOf(code) : null;
+    const c = councilByCode.get(code);
+    const base = c ? getSeverityColor(c.issues) : '#64748b';
     return {
-      fillColor: isSel ? '#10b981' : nation ? nation.color : '#64748b',
-      fillOpacity: isSel ? 0.35 : nation ? 0.45 : 0.06,
+      fillColor: isSel ? '#10b981' : base,
+      fillOpacity: isSel ? 0.5 : 0.55,
       color: isSel ? '#10b981' : theme === 'dark' ? '#e2e8f0' : '#1e293b',
       weight: isSel ? 2.5 : 1.2,
     };
@@ -158,9 +222,11 @@ const MapPage = () => {
         const c = b.getCenter();
         setSelected({ code, name });
         setTarget({ center: [c.lat, c.lng], zoom: 10 });
+        (e.target as L.Path).openPopup();
       },
     });
     (layer as L.Path).bindTooltip(`<strong>${name}</strong>`, { sticky: true });
+    (layer as L.Path).bindPopup(cardFor(code, name));
   };
 
   const runSearch = async () => {
@@ -275,39 +341,20 @@ const MapPage = () => {
         </p>
 
         <div className="mb-3">
-          <label className="block text-xs font-medium text-slate-400 mb-2">Colour by</label>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setColorBy('nation')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                colorBy === 'nation'
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                  : 'bg-slate-800 text-slate-400 border border-slate-700 hover:border-slate-600'
-              }`}
-            >
-              Nation
-            </button>
-            <button
-              onClick={() => setColorBy('none')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                colorBy === 'none'
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                  : 'bg-slate-800 text-slate-400 border border-slate-700 hover:border-slate-600'
-              }`}
-            >
-              None
-            </button>
+          <label className="block text-xs font-medium text-slate-400 mb-2">Issues by severity</label>
+          <div className="flex flex-wrap gap-3">
+            {[
+              ['#16a34a', 'Minor / none'],
+              ['#d97706', 'Moderate'],
+              ['#ea580c', 'Major'],
+              ['#dc2626', 'Critical'],
+            ].map(([color, label]) => (
+              <span key={label} className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: color }} />
+                {label}
+              </span>
+            ))}
           </div>
-          {colorBy === 'nation' && (
-            <div className="flex flex-wrap gap-3 mt-2">
-              {Object.entries(NATIONS).map(([k, n]) => (
-                <span key={k} className="flex items-center gap-1.5 text-[11px] text-slate-300">
-                  <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: n.color }} />
-                  {n.name}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
 
         <div className="flex gap-2 mb-2">
@@ -418,7 +465,9 @@ const MapPage = () => {
                 key={code}
                 onClick={() => {
                   setSelected({ code, name });
-                  setTarget({ center: [54.5, -2.5], zoom: 6 });
+                  const f = geo?.features.find((x) => String(x.properties?.LAD23CD ?? '') === code);
+                  const c = f ? featureCenter(f) : null;
+                  if (c) setTarget({ center: c, zoom: 10 });
                 }}
                 className={`w-full text-left px-3 py-2 rounded-lg border text-sm truncate transition-all ${
                   isSel
@@ -457,9 +506,20 @@ const MapPage = () => {
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             />
             <FlyController target={target} />
+            <MapClick
+              geo={geo}
+              cardFor={cardFor}
+              onPick={(f) => {
+                const code = String(f.properties?.LAD23CD ?? '');
+                const name = String(f.properties?.LAD23NM ?? '');
+                setSelected({ code, name });
+                const c = featureCenter(f);
+                if (c) setTarget({ center: c, zoom: 10 });
+              }}
+            />
             {geo && (
               <GeoJSON
-                key={theme + colorBy + (selected?.code ?? '')}
+                key={theme}
                 data={geo as any}
                 style={style}
                 onEachFeature={onEach}

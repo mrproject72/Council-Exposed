@@ -120,28 +120,38 @@ export function parseReportEvent(event: Event): Report | null {
 }
 
 export async function fetchCouncilReports(councilLad: string, relays: string[]): Promise<Report[]> {
-  const pool = new SimplePool();
-  try {
-    try {
-      await Promise.any(relays.map((r) => pool.ensureRelay(r)));
-    } catch {
-      throw new Error('No relay reachable for council feed');
-    }
-    const events = await pool.querySync(relays, {
-      kinds: [REPORT_KIND],
-      '#t': [councilLad],
-      limit: 200,
-    });
-    const reports = events
-      .map(parseReportEvent)
-      .filter((r): r is Report => r !== null);
-    const byId = new Map<string, Report>();
-    for (const r of reports) {
-      const existing = byId.get(r.id);
-      if (!existing || r.createdAt > existing.createdAt) byId.set(r.id, r);
-    }
-    return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
-  } finally {
-    pool.close(relays);
+  const filter = { kinds: [REPORT_KIND], '#t': [councilLad], limit: 200 };
+  // Query each relay independently with a timeout so one slow/dead relay
+  // cannot block the whole feed (querySync waits on every relay it is given).
+  const settled = await Promise.allSettled(
+    relays.map(async (url) => {
+      const pool = new SimplePool();
+      try {
+        await pool.ensureRelay(url);
+        const events = await Promise.race([
+          pool.querySync([url], filter),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error(`timeout: ${url}`)), 8000),
+          ),
+        ]);
+        return events;
+      } finally {
+        pool.close([url]);
+      }
+    }),
+  );
+  const reachable = settled.filter((s): s is PromiseFulfilledResult<Event[]> => s.status === 'fulfilled');
+  if (reachable.length === 0) {
+    throw new Error('No relay reachable for council feed');
   }
+  const events = reachable.flatMap((s) => s.value);
+  const reports = events
+    .map(parseReportEvent)
+    .filter((r): r is Report => r !== null);
+  const byId = new Map<string, Report>();
+  for (const r of reports) {
+    const existing = byId.get(r.id);
+    if (!existing || r.createdAt > existing.createdAt) byId.set(r.id, r);
+  }
+  return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
 }

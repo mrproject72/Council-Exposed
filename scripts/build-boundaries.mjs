@@ -34,6 +34,17 @@ async function main() {
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(geo));
+
+  // Lightweight council list (code + name) for search dropdowns, kept in sync
+  // with the boundary file so the two never drift.
+  const refs = geo.features
+    .map((f) => ({ code: f.properties.LAD23CD, name: f.properties.LAD23NM }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  fs.writeFileSync(
+    path.join(__dirname, '..', 'public', 'data', 'councils.json'),
+    JSON.stringify(refs),
+  );
+
   const kb = (fs.statSync(OUT).size / 1024).toFixed(0);
   console.log(`Wrote ${geo.features.length} LAD boundaries to ${OUT} (${kb} KB)`);
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FileText, AlertTriangle, Upload, Send, CheckCircle, Info } from 'lucide-react';
-import { councils } from '../data/councils';
+import CouncilSearch from '../components/CouncilSearch';
 import { categoryLabels, severityLabels, ReportCategory, Severity } from '../data/community';
 import {
   generateIdentity,
@@ -36,14 +36,13 @@ const ReportPage = () => {
     setPublishedNsec(null);
     try {
       const cfg = await loadRelayConfig();
-      const council = councils.find((c) => c.id === formData.council);
-      if (!council) throw new Error('Select a council first');
+      if (!formData.council) throw new Error('Select a council first');
       if (!formData.category || !formData.severity) {
         throw new Error('Choose a category and severity');
       }
       const identity = generateIdentity();
       const input: ReportInput = {
-        councilLad: council.ladCode,
+        councilLad: formData.council,
         category: formData.category as string,
         severity: formData.severity as string,
         title: formData.title,
@@ -149,17 +148,10 @@ const ReportPage = () => {
               <label className="block text-sm font-medium text-slate-300 mb-2">
                 Which council? *
               </label>
-              <select
-                required
+              <CouncilSearch
                 value={formData.council}
-                onChange={(e) => setFormData({ ...formData, council: e.target.value })}
-                className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-lg text-sm focus:outline-none focus:border-emerald-500"
-              >
-                <option value="">Select a council...</option>
-                {councils.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
+                onChange={(c) => setFormData({ ...formData, council: c?.code ?? '' })}
+              />
             </div>
 
             {/* Title */}

@@ -22,18 +22,20 @@ const HomePage = () => {
               <span>{criticalIssues} critical issues reported across UK councils</span>
             </div>
             
-            <h1 className="text-5xl md:text-7xl font-bold mb-6">
+            <h1 className="text-5xl md:text-7xl font-bold mb-4">
               <span className="bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-400 bg-clip-text text-transparent">
-                Hold Your Council
+                CouncilWatch UK
               </span>
-              <br />
-              <span className="text-slate-200">Accountable</span>
             </h1>
-            
+
+            <p className="text-2xl md:text-3xl font-semibold text-slate-200 mb-6">
+              We are watching you!
+            </p>
+
             <p className="text-xl text-slate-400 max-w-3xl mx-auto mb-10">
-              Report mismanagement, corruption, and illegal actions in your local council. 
-              Track spending, monitor council tax rises, and organize community action 
-              to demand transparency and accountability.
+              People power and public servant accountability. We will use all the legal force we
+              have to tackle illegal actions, corruption, improper spending, tax rises and demand
+              transparency.
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4 justify-center">

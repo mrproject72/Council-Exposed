@@ -2,10 +2,10 @@
 # Docs: https://www.statichost.eu/docs/build-config/
 
 # Docker image (linux/amd64) used to build the site
-image: node:22-bookworm
+image: oven/bun:1.4.5
 
 # Build command, run with /bin/sh from the repo root (/repo)
-command: npm ci && npm run build
+command: bun install && bun run build
 
 # Directory to publish, relative to repo root
 public: dist

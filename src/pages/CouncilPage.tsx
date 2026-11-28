@@ -1,14 +1,34 @@
+import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { ArrowLeft, MapPin, Users, PoundSterling, TrendingUp, AlertTriangle, Building, FileText, ExternalLink, Shield } from 'lucide-react';
 import { councils, getSeverityColor, getSeverityLabel } from '../data/councils';
 import { sampleReports, sampleActions } from '../data/community';
+import { loadCouncilTax, type CouncilTaxData } from '../services/councilTax';
+import { loadMp, type MpData } from '../services/mp';
 
 const COLORS = ['#10b981', '#06b6d4', '#3b82f6', '#8b5cf6', '#f59e0b', '#ef4444', '#ec4899', '#6366f1'];
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
 const CouncilPage = () => {
   const { id } = useParams<{ id: string }>();
   const council = councils.find(c => c.id === id);
+  const [tax, setTax] = useState<CouncilTaxData | null>(null);
+  const [taxError, setTaxError] = useState<string | null>(null);
+  const [mpData, setMpData] = useState<MpData | null>(null);
+  const [mpError, setMpError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadCouncilTax()
+      .then((d) => { if (!cancelled) setTax(d); })
+      .catch((e) => { if (!cancelled) setTaxError(e instanceof Error ? e.message : 'Failed to load council tax'); });
+    loadMp()
+      .then((d) => { if (!cancelled) setMpData(d); })
+      .catch((e) => { if (!cancelled) setMpError(e instanceof Error ? e.message : 'Failed to load MP'); });
+    return () => { cancelled = true; };
+  }, []);
 
   if (!council) {
     return (
@@ -24,6 +44,8 @@ const CouncilPage = () => {
   const councilReports = sampleReports.filter(r => r.councilId === council.id);
   const councilActions = sampleActions.filter(a => a.councilId === council.id);
   const severityColor = getSeverityColor(council.issues);
+  const realTax = tax?.data[council.ladCode];
+  const realMp = mpData?.data[council.ladCode];
 
   const pieData = council.budget.categories.map(cat => ({
     name: cat.name,
@@ -67,11 +89,27 @@ const CouncilPage = () => {
             <div className="flex items-center gap-2 text-slate-400 text-sm mb-2">
               <PoundSterling className="w-4 h-4" /> Council Tax (Band D)
             </div>
-            <div className="text-2xl font-bold">£{council.councilTax.bandD.toLocaleString()}</div>
-            <div className="text-sm text-red-400 mt-1 flex items-center gap-1">
-              <TrendingUp className="w-3 h-3" />
-              +{council.councilTax.percentageChange}% from £{council.councilTax.previousYear}
-            </div>
+            {realTax ? (
+              <>
+                <div className="text-2xl font-bold">£{realTax.bandD.toLocaleString()}</div>
+                <div className="text-sm text-red-400 mt-1 flex items-center gap-1">
+                  <TrendingUp className="w-3 h-3" />
+                  +{realTax.percentageChange}% from £{realTax.previousYear.toLocaleString()}
+                </div>
+                <a
+                  href={tax!.source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-block text-[11px] text-slate-500 hover:text-emerald-400"
+                >
+                  Source: MHCLG, {tax!.year}
+                </a>
+              </>
+            ) : taxError ? (
+              <p className="text-sm text-red-400">Council tax data failed to load: {taxError}</p>
+            ) : (
+              <p className="text-sm text-slate-500">Council tax data not available for this council.</p>
+            )}
           </div>
 
           <div className="glass-card rounded-xl p-6">
@@ -98,12 +136,68 @@ const CouncilPage = () => {
             <div className="flex items-center gap-2 text-slate-400 text-sm mb-2">
               <Shield className="w-4 h-4" /> Your MP
             </div>
-            <div className="text-lg font-bold">{council.mp}</div>
-            <div className="text-sm text-slate-400 mt-1">
-              {council.mpParty} • {council.constituency}
-            </div>
+            {realMp ? (
+              <>
+                <div className="text-lg font-bold">{realMp.mp}</div>
+                <div className="text-sm text-slate-400 mt-1">
+                  {realMp.party} • {realMp.constituency}
+                </div>
+                <a
+                  href={mpData!.source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-block text-[11px] text-slate-500 hover:text-emerald-400"
+                >
+                  Source: UK Parliament
+                </a>
+              </>
+            ) : mpError ? (
+              <p className="text-sm text-red-400">MP data failed to load: {mpError}</p>
+            ) : (
+              <p className="text-sm text-slate-500">MP data not available for this council.</p>
+            )}
           </div>
         </div>
+
+        {/* MP detail */}
+        {realMp && (
+          <div className="glass-card rounded-xl p-6 mb-8">
+            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+              <Shield className="w-5 h-5 text-emerald-400" />
+              Your MP
+            </h3>
+            <div className="flex flex-col sm:flex-row gap-6">
+              {realMp.memberId ? (
+                <img
+                  src={`https://members-api.parliament.uk/api/Members/${realMp.memberId}/Portrait?cropType=FullSize&webVersion=true`}
+                  alt={realMp.mp}
+                  className="w-24 h-24 rounded-xl object-cover bg-slate-800"
+                />
+              ) : null}
+              <div className="flex-1">
+                <p className="text-xl font-bold text-slate-100">{realMp.mp}</p>
+                <p className="text-sm text-slate-400">
+                  {realMp.party} · {realMp.constituency}
+                </p>
+                <div className="mt-2 space-y-1 text-sm text-slate-300">
+                  {realMp.email && <p>{realMp.email}</p>}
+                  {realMp.phone && <p>{realMp.phone}</p>}
+                </div>
+                <div className="mt-4 flex flex-wrap gap-3 text-sm">
+                  {realMp.memberId && (
+                    <>
+                      <a href={`https://www.theyworkforyou.com/mp/${realMp.memberId}/${slug(realMp.mp)}/${slug(realMp.constituency)}`} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:text-emerald-300">TheyWorkForYou</a>
+                      <a href={`https://members.parliament.uk/member/${realMp.memberId}`} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:text-emerald-300">Parliament profile</a>
+                      <a href={`https://members.parliament.uk/member/${realMp.memberId}/voting`} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:text-emerald-300">Voting record</a>
+                      <a href={`https://members.parliament.uk/member/${realMp.memberId}/registeredinterests`} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:text-emerald-300">Interests</a>
+                    </>
+                  )}
+                  <a href="https://www.writetothem.com/" target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:text-emerald-300">Write to your MP</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Charts Section */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
